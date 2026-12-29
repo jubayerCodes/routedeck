@@ -1,3 +1,4 @@
+import CancelRoundedIcon from '@mui/icons-material/CancelRounded';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import FilterAltOffRoundedIcon from '@mui/icons-material/FilterAltOffRounded';
 import MoreVertRoundedIcon from '@mui/icons-material/MoreVertRounded';
@@ -88,7 +89,7 @@ function MultiFilter<T extends string>({
   const [open, setOpen] = useState(false);
   const id = `filter-${label.toLowerCase()}`;
   return (
-    <FormControl size="small" sx={{ minWidth: 150, maxWidth: 250 }}>
+    <FormControl size="small" sx={{ minWidth: 150, maxWidth: { xs: '100%', sm: 420 } }}>
       <InputLabel id={id}>{label}</InputLabel>
       <Select
         labelId={id}
@@ -99,21 +100,22 @@ function MultiFilter<T extends string>({
         value={value}
         input={<OutlinedInput label={label} />}
         MenuProps={{ slotProps: { paper: { sx: { maxHeight: 300 } } } }}
+        sx={value.length ? { '& .MuiSelect-select': { py: 0.75 } } : undefined}
         onChange={(e) => {
           const v = e.target.value;
           onChange((typeof v === 'string' ? v.split(',') : v) as T[]);
           setOpen(false);
         }}
         renderValue={(selected) => (
-          <Box sx={{ display: 'flex', gap: 0.5, overflow: 'hidden' }}>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
             {selected.map((s) => (
               <Chip
                 key={s}
                 size="small"
                 label={s}
-                onMouseDown={(e) => e.stopPropagation()}
+                deleteIcon={<CancelRoundedIcon onMouseDown={(e) => e.stopPropagation()} />}
                 onDelete={() => onChange(value.filter((item) => item !== s))}
-                sx={{ height: 20 }}
+                sx={{ height: 22 }}
               />
             ))}
           </Box>
