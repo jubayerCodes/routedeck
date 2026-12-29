@@ -59,22 +59,6 @@ import { PRIORITIES, STATUSES, type Priority, type Shipment, type Status } from 
 import { formatUsd } from '../../utils/format';
 import ManifestDialog from '../../components/ManifestDialog';
 
-const stickyLeft = (bg: string) => ({
-  position: 'sticky' as const,
-  left: 0,
-  zIndex: 2,
-  bgcolor: bg,
-  boxShadow: '2px 0 4px rgba(11,28,48,0.06)',
-});
-
-const stickyRight = (bg: string) => ({
-  position: 'sticky' as const,
-  right: 0,
-  zIndex: 2,
-  bgcolor: bg,
-  boxShadow: '-2px 0 4px rgba(11,28,48,0.06)',
-});
-
 function MultiFilter<T extends string>({
   label,
   options,
@@ -245,24 +229,32 @@ export default function MasterTable() {
         </Stack>
       </Stack>
 
-      {/* Scrollable table with sticky left + right columns and fixed single-line row heights */}
-      <TableContainer sx={{ maxHeight: 540, overflowX: 'auto' }}>
-        <Table stickyHeader size="small" sx={{ tableLayout: 'fixed', minWidth: 1380 }}>
+      {/* Full-width table: fits desktop with zero horizontal scrollbar, scrolls as a whole on smaller viewports */}
+      <TableContainer sx={{ overflowX: 'auto' }}>
+        <Table
+          size="small"
+          sx={{
+            tableLayout: 'fixed',
+            width: '100%',
+            minWidth: 1180,
+            '& th, & td': { px: 1.25 },
+          }}
+        >
           <TableHead>
             <TableRow>
-              <TableCell sx={{ width: 112, ...stickyLeft('#EFF4FF'), zIndex: 4 }}>Tracking ID</TableCell>
-              <TableCell sx={{ width: 185 }}>Recipient &amp; Company</TableCell>
-              <TableCell sx={{ width: 145 }}>Phone</TableCell>
-              <TableCell sx={{ width: 220 }}>Full Street Address</TableCell>
-              <TableCell sx={{ width: 165 }}>City / Postal Code</TableCell>
-              <TableCell sx={{ width: 230 }}>Manifest Items Summary</TableCell>
-              <TableCell align="right" sx={{ width: 105 }}>
+              <TableCell sx={{ width: '7%' }}>Tracking ID</TableCell>
+              <TableCell sx={{ width: '11%' }}>Recipient &amp; Company</TableCell>
+              <TableCell sx={{ width: '10%' }}>Phone</TableCell>
+              <TableCell sx={{ width: '10%' }}>Full Street Address</TableCell>
+              <TableCell sx={{ width: '9.5%' }}>City / Postal Code</TableCell>
+              <TableCell sx={{ width: '11.5%' }}>Manifest Items Summary</TableCell>
+              <TableCell align="right" sx={{ width: '8%' }}>
                 COD Total
               </TableCell>
-              <TableCell sx={{ width: 175 }}>Driver</TableCell>
-              <TableCell sx={{ width: 105 }}>Priority</TableCell>
-              <TableCell sx={{ width: 170 }}>Status</TableCell>
-              <TableCell align="center" sx={{ width: 72, ...stickyRight('#EFF4FF'), zIndex: 4 }}>
+              <TableCell sx={{ width: '9.5%' }}>Driver</TableCell>
+              <TableCell sx={{ width: '7%' }}>Priority</TableCell>
+              <TableCell sx={{ width: '11.5%' }}>Status</TableCell>
+              <TableCell align="center" sx={{ width: '5%' }}>
                 Actions
               </TableCell>
             </TableRow>
@@ -299,10 +291,9 @@ export default function MasterTable() {
                     sx={{
                       height: 52,
                       '& td': { py: 1, overflow: 'hidden' },
-                      '&:hover .sticky-cell': { bgcolor: '#F5F7FC' },
                     }}
                   >
-                    <TableCell className="sticky-cell" sx={stickyLeft('#FFFFFF')}>
+                    <TableCell>
                       <Typography variant="body2" sx={{ fontFamily: monoFont, fontWeight: 600, color: 'primary.main' }} noWrap>
                         {s.trackingId}
                       </Typography>
@@ -383,7 +374,7 @@ export default function MasterTable() {
                       </Tooltip>
                     </TableCell>
 
-                    <TableCell align="center" className="sticky-cell" sx={stickyRight('#FFFFFF')}>
+                    <TableCell align="center">
                       <IconButton
                         size="small"
                         aria-label={`Actions for ${s.trackingId}`}
