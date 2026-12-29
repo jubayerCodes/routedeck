@@ -122,11 +122,13 @@ function MultiFilter<T extends string>({
         {options.map((opt) => {
           const active = value.includes(opt);
           return (
-            <MenuItem key={opt} value={opt}>
-              <ListItemIcon sx={{ minWidth: 28 }}>
-                {active ? <CheckRoundedIcon fontSize="small" color="primary" /> : null}
-              </ListItemIcon>
-              {opt}
+            <MenuItem
+              key={opt}
+              value={opt}
+              sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5 }}
+            >
+              <span>{opt}</span>
+              {active && <CheckRoundedIcon fontSize="small" color="primary" />}
             </MenuItem>
           );
         })}
