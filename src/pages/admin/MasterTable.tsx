@@ -85,32 +85,51 @@ function MultiFilter<T extends string>({
   value: T[];
   onChange: (next: T[]) => void;
 }) {
+  const [open, setOpen] = useState(false);
   const id = `filter-${label.toLowerCase()}`;
   return (
-    <FormControl size="small" sx={{ minWidth: 150, maxWidth: 240 }}>
+    <FormControl size="small" sx={{ minWidth: 150, maxWidth: 250 }}>
       <InputLabel id={id}>{label}</InputLabel>
       <Select
         labelId={id}
         multiple
+        open={open}
+        onOpen={() => setOpen(true)}
+        onClose={() => setOpen(false)}
         value={value}
         input={<OutlinedInput label={label} />}
+        MenuProps={{ slotProps: { paper: { sx: { maxHeight: 300 } } } }}
         onChange={(e) => {
           const v = e.target.value;
           onChange((typeof v === 'string' ? v.split(',') : v) as T[]);
+          setOpen(false);
         }}
         renderValue={(selected) => (
           <Box sx={{ display: 'flex', gap: 0.5, overflow: 'hidden' }}>
             {selected.map((s) => (
-              <Chip key={s} size="small" label={s} sx={{ height: 20 }} />
+              <Chip
+                key={s}
+                size="small"
+                label={s}
+                onMouseDown={(e) => e.stopPropagation()}
+                onDelete={() => onChange(value.filter((item) => item !== s))}
+                sx={{ height: 20 }}
+              />
             ))}
           </Box>
         )}
       >
-        {options.map((opt) => (
-          <MenuItem key={opt} value={opt}>
-            {opt}
-          </MenuItem>
-        ))}
+        {options.map((opt) => {
+          const active = value.includes(opt);
+          return (
+            <MenuItem key={opt} value={opt}>
+              <ListItemIcon sx={{ minWidth: 28 }}>
+                {active ? <CheckRoundedIcon fontSize="small" color="primary" /> : null}
+              </ListItemIcon>
+              {opt}
+            </MenuItem>
+          );
+        })}
       </Select>
     </FormControl>
   );
