@@ -4,23 +4,25 @@ import RequireRole, { FullPageSpinner } from './features/auth/RequireRole';
 import { useAuthListener } from './features/auth/authService';
 import { homeForRole, selectAuth, selectCurrentRole } from './features/auth/authSlice';
 import LoginPage from './pages/LoginPage';
+import NotFoundPage from './pages/NotFoundPage';
 import AdminPage from './pages/admin/AdminPage';
 import WorkspacePage from './pages/workspace/WorkspacePage';
 
-function FallbackRedirect() {
+function RootRedirect() {
   const { initialized } = useAppSelector(selectAuth);
   const role = useAppSelector(selectCurrentRole);
   if (!initialized) return <FullPageSpinner />;
   return <Navigate to={homeForRole(role)} replace />;
 }
 
-/** Strict 3-route architecture: /login, /workspace, /admin. Everything else redirects cleanly. */
+/** Strict 3-route architecture (/login, /workspace, /admin), root entry redirect, and 404 for unknown routes. */
 export default function App() {
   useAuthListener();
 
   return (
     <BrowserRouter>
       <Routes>
+        <Route path="/" element={<RootRedirect />} />
         <Route path="/login" element={<LoginPage />} />
         <Route
           path="/workspace"
@@ -38,7 +40,7 @@ export default function App() {
             </RequireRole>
           }
         />
-        <Route path="*" element={<FallbackRedirect />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </BrowserRouter>
   );
