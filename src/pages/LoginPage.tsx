@@ -17,15 +17,20 @@ import {
   ToggleButtonGroup,
   Typography,
 } from '@mui/material';
-import { useState, type FormEvent } from 'react';
-import { Navigate } from 'react-router-dom';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../app/hooks';
 import Logo from '../components/Logo';
 import { isFirebaseConfigured } from '../config/firebase';
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from '../config/seedUsers';
 import { userLoggedIn } from '../features/actions';
-import { friendlyAuthError, signIn, signUp } from '../features/auth/authService';
-import { homeForRole, selectAuth, selectCurrentRole } from '../features/auth/authSlice';
+import { clearExplicitLogout, friendlyAuthError, signIn, signUp } from '../features/auth/authService';
+import {
+  resolvePostLoginPath,
+  sanitizeReturnPath,
+  selectAuth,
+  selectCurrentRole,
+} from '../features/auth/authSlice';
 import { FullPageSpinner } from '../features/auth/RequireRole';
 
 type Mode = 'signin' | 'signup';
@@ -33,8 +38,18 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function LoginPage() {
   const dispatch = useAppDispatch();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
   const { initialized, uid } = useAppSelector(selectAuth);
   const role = useAppSelector(selectCurrentRole);
+
+  const intendedPath = sanitizeReturnPath(
+    (location.state as { from?: string } | null)?.from ?? searchParams.get('redirect'),
+  );
+
+  useEffect(() => {
+    if (initialized && !uid) clearExplicitLogout();
+  }, [initialized, uid]);
 
   const [mode, setMode] = useState<Mode>('signin');
   const [displayName, setDisplayName] = useState('');
@@ -47,7 +62,7 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
 
   if (!initialized) return <FullPageSpinner label="Checking session…" />;
-  if (uid) return <Navigate to={homeForRole(role)} replace />;
+  if (uid) return <Navigate to={resolvePostLoginPath(role, intendedPath)} replace />;
 
   const validate = () => {
     const errs: Record<string, string> = {};
@@ -130,6 +145,12 @@ export default function LoginPage() {
               <Alert severity="warning">
                 Firebase environment variables are missing. Copy <code>.env.example</code> to <code>.env</code> and add
                 your Firebase web app keys.
+              </Alert>
+            )}
+
+            {intendedPath && !formError && (
+              <Alert severity="info">
+                Sign in with an authorized account to continue to <code>{intendedPath}</code>.
               </Alert>
             )}
 

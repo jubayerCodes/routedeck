@@ -56,7 +56,16 @@ export async function signUp(email: string, password: string, displayName: strin
   return null;
 }
 
-export const signOutUser = () => (auth ? signOut(auth) : Promise.resolve());
+let explicitLogout = false;
+export const isExplicitLogout = () => explicitLogout;
+export const clearExplicitLogout = () => {
+  explicitLogout = false;
+};
+
+export const signOutUser = () => {
+  explicitLogout = true;
+  return auth ? signOut(auth) : Promise.resolve();
+};
 
 /** Bridges Firebase's auth lifecycle into Redux. Mount once at the app root. */
 export function useAuthListener() {
@@ -68,6 +77,7 @@ export function useAuthListener() {
     }
     return onAuthStateChanged(auth, (fbUser) => {
       if (fbUser?.email) {
+        explicitLogout = false;
         dispatch(userLoggedIn({ uid: fbUser.uid, email: fbUser.email, displayName: fbUser.displayName ?? undefined }));
         dispatch(authResolved({ uid: fbUser.uid, email: fbUser.email }));
       } else {

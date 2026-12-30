@@ -33,4 +33,23 @@ export const selectCurrentRole = createSelector(
   [selectAuth, selectCurrentUser],
   (auth, user): Role | null => (auth.uid ? (user?.role ?? 'user') : null),
 );
-export const homeForRole = (role: Role | null) => (role === 'admin' ? '/admin' : role === 'user' ? '/workspace' : '/login');
+export const homeForRole = (role: Role | null) =>
+  role === 'admin' ? '/admin' : role === 'user' ? '/workspace' : '/login';
+
+/** Rejects external/protocol-relative URLs and `/login` loops so return redirects stay strictly internal. */
+export function sanitizeReturnPath(raw?: string | null): string | null {
+  if (!raw || !raw.startsWith('/') || raw.startsWith('//')) return null;
+  const pathname = raw.split(/[?#]/)[0];
+  if (pathname === '/login' || pathname === '/') return null;
+  return raw;
+}
+
+/** Returns `returnTo` if the logged-in user's role is permitted to access it; otherwise their default home route. */
+export function resolvePostLoginPath(role: Role | null, returnTo?: string | null): string {
+  const safe = sanitizeReturnPath(returnTo);
+  if (!role || !safe) return homeForRole(role);
+  const pathname = safe.split(/[?#]/)[0];
+  const allowedPrefix = role === 'admin' ? '/admin' : '/workspace';
+  const permitted = pathname === allowedPrefix || pathname.startsWith(`${allowedPrefix}/`);
+  return permitted ? safe : homeForRole(role);
+}
