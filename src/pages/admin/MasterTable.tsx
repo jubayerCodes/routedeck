@@ -1,6 +1,6 @@
 import CancelRoundedIcon from '@mui/icons-material/CancelRounded';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
-import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
+import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import FilterAltOffRoundedIcon from '@mui/icons-material/FilterAltOffRounded';
 import MoreVertRoundedIcon from '@mui/icons-material/MoreVertRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
@@ -8,7 +8,6 @@ import {
   Box,
   Button,
   Chip,
-  Collapse,
   Divider,
   FormControl,
   IconButton,
@@ -16,8 +15,10 @@ import {
   InputLabel,
   Menu,
   MenuItem,
+  MenuList,
   OutlinedInput,
   Paper,
+  Popper,
   Select,
   Stack,
   Table,
@@ -31,7 +32,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
-import { useState } from 'react';
+import { useState, type MouseEvent } from 'react';
 import { useAppDispatch, useAppSelector } from '../../app/hooks';
 import { PriorityChip, RemainingBadge, StatusChip } from '../../components/Chips';
 import ManifestDialog from '../../components/ManifestDialog';
@@ -138,17 +139,22 @@ export default function MasterTable() {
 
   const [manifestId, setManifestId] = useState<string | null>(null);
   const [menuState, setMenuState] = useState<{ anchor: HTMLElement; trackingId: string } | null>(null);
-  const [expandedMenu, setExpandedMenu] = useState<'priority' | 'status' | 'driver' | null>(null);
+  const [subMenu, setSubMenu] = useState<{
+    anchor: HTMLElement;
+    section: 'priority' | 'status' | 'driver';
+  } | null>(null);
 
   const menuShipment = useAppSelector((s) => (menuState ? selectShipmentById(s, menuState.trackingId) : undefined));
   const manifestShipment = useAppSelector((s) => (manifestId ? selectShipmentById(s, manifestId) : undefined));
 
   const closeMenu = () => {
+    setSubMenu(null);
     setMenuState(null);
-    setExpandedMenu(null);
   };
-  const toggleSection = (section: 'priority' | 'status' | 'driver') =>
-    setExpandedMenu((prev) => (prev === section ? null : section));
+  const toggleSubMenu = (e: MouseEvent<HTMLElement>, section: 'priority' | 'status' | 'driver') => {
+    const anchor = e.currentTarget;
+    setSubMenu((prev) => (prev?.section === section ? null : { anchor, section }));
+  };
 
   const hasFilters = Boolean(
     filters.search || filters.status.length || filters.priority.length || filters.city.length,
@@ -339,7 +345,7 @@ export default function MasterTable() {
                         size="small"
                         aria-label={`Actions for ${s.trackingId}`}
                         onClick={(e) => {
-                          setExpandedMenu(null);
+                          setSubMenu(null);
                           setMenuState({ anchor: e.currentTarget, trackingId: s.trackingId });
                         }}
                       >
@@ -364,12 +370,16 @@ export default function MasterTable() {
         onRowsPerPageChange={(e) => dispatch(setPageSize(Number(e.target.value)))}
       />
 
-      {/* Row actions dropdown menu with expandable sub-options */}
+      {/* Primary row actions menu (clamped inside viewport) */}
       <Menu
         anchorEl={menuState?.anchor}
         open={Boolean(menuState)}
         onClose={closeMenu}
-        slotProps={{ paper: { sx: { minWidth: 250 } } }}
+        disableEnforceFocus
+        marginThreshold={16}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        slotProps={{ paper: { sx: { minWidth: 225, borderRadius: 2 } } }}
       >
         {menuShipment && [
           <MenuItem
@@ -383,113 +393,34 @@ export default function MasterTable() {
           </MenuItem>,
 
           <MenuItem
-            key="toggle-priority"
-            onClick={() => toggleSection('priority')}
+            key="sub-priority"
+            selected={subMenu?.section === 'priority'}
+            onClick={(e) => toggleSubMenu(e, 'priority')}
             sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5 }}
           >
             <span>Change priority</span>
-            <ExpandMoreRoundedIcon
-              fontSize="small"
-              sx={{
-                color: 'text.secondary',
-                transform: expandedMenu === 'priority' ? 'rotate(180deg)' : 'none',
-                transition: 'transform 150ms',
-              }}
-            />
+            <ChevronRightRoundedIcon fontSize="small" sx={{ color: 'text.secondary' }} />
           </MenuItem>,
-          <Collapse key="col-priority" in={expandedMenu === 'priority'} timeout={160} unmountOnExit>
-            <Box sx={{ bgcolor: '#F8FAFC', borderTop: 1, borderBottom: 1, borderColor: 'divider' }}>
-              {PRIORITIES.map((p: Priority) => (
-                <MenuItem
-                  key={`p-${p}`}
-                  onClick={() => {
-                    dispatch(updatePriority({ id: menuShipment.trackingId, priority: p }));
-                    closeMenu();
-                  }}
-                  sx={{ pl: 3.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5 }}
-                >
-                  <span>{p}</span>
-                  {menuShipment.priority === p && <CheckRoundedIcon fontSize="small" color="primary" />}
-                </MenuItem>
-              ))}
-            </Box>
-          </Collapse>,
 
           <MenuItem
-            key="toggle-status"
-            onClick={() => toggleSection('status')}
+            key="sub-status"
+            selected={subMenu?.section === 'status'}
+            onClick={(e) => toggleSubMenu(e, 'status')}
             sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5 }}
           >
             <span>Change status</span>
-            <ExpandMoreRoundedIcon
-              fontSize="small"
-              sx={{
-                color: 'text.secondary',
-                transform: expandedMenu === 'status' ? 'rotate(180deg)' : 'none',
-                transition: 'transform 150ms',
-              }}
-            />
+            <ChevronRightRoundedIcon fontSize="small" sx={{ color: 'text.secondary' }} />
           </MenuItem>,
-          <Collapse key="col-status" in={expandedMenu === 'status'} timeout={160} unmountOnExit>
-            <Box sx={{ bgcolor: '#F8FAFC', borderTop: 1, borderBottom: 1, borderColor: 'divider' }}>
-              {!menuShipment.assignedDriverId && (
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', pl: 3.5, pr: 2, pt: 0.75 }}>
-                  Assign a driver first to set delivery status
-                </Typography>
-              )}
-              {STATUSES.map((st: Status) => (
-                <MenuItem
-                  key={`st-${st}`}
-                  disabled={st !== 'Unassigned' && !menuShipment.assignedDriverId}
-                  onClick={() => {
-                    dispatch(updateStatus({ id: menuShipment.trackingId, status: st }));
-                    closeMenu();
-                  }}
-                  sx={{ pl: 3.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5 }}
-                >
-                  <span>{st}</span>
-                  {menuShipment.status === st && <CheckRoundedIcon fontSize="small" color="primary" />}
-                </MenuItem>
-              ))}
-            </Box>
-          </Collapse>,
 
           <MenuItem
-            key="toggle-driver"
-            onClick={() => toggleSection('driver')}
+            key="sub-driver"
+            selected={subMenu?.section === 'driver'}
+            onClick={(e) => toggleSubMenu(e, 'driver')}
             sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5 }}
           >
             <span>Assign / reassign driver</span>
-            <ExpandMoreRoundedIcon
-              fontSize="small"
-              sx={{
-                color: 'text.secondary',
-                transform: expandedMenu === 'driver' ? 'rotate(180deg)' : 'none',
-                transition: 'transform 150ms',
-              }}
-            />
+            <ChevronRightRoundedIcon fontSize="small" sx={{ color: 'text.secondary' }} />
           </MenuItem>,
-          <Collapse key="col-driver" in={expandedMenu === 'driver'} timeout={160} unmountOnExit>
-            <Box sx={{ bgcolor: '#F8FAFC', borderTop: 1, borderBottom: 1, borderColor: 'divider' }}>
-              {drivers.map((d) => (
-                <MenuItem
-                  key={`drv-${d.uid}`}
-                  disabled={menuShipment.status === 'Delivered'}
-                  onClick={() => {
-                    dispatch(assignShipment({ id: menuShipment.trackingId, driverId: d.uid }));
-                    closeMenu();
-                  }}
-                  sx={{ pl: 3.5, display: 'flex', alignItems: 'center', gap: 1 }}
-                >
-                  <Typography variant="body2" component="span" noWrap sx={{ mr: 0.5 }}>
-                    {d.displayName} ({d.email})
-                  </Typography>
-                  {menuShipment.assignedDriverId === d.uid && <CheckRoundedIcon fontSize="small" color="primary" />}
-                  <RemainingBadge count={remainingByDriver[d.uid] ?? 0} />
-                </MenuItem>
-              ))}
-            </Box>
-          </Collapse>,
 
           <Divider key="d-end" />,
           <MenuItem
@@ -505,6 +436,107 @@ export default function MasterTable() {
           </MenuItem>,
         ]}
       </Menu>
+
+      {/* Floating secondary dropdown menu (Popper with viewport flip + overflow clamping) */}
+      <Popper
+        open={Boolean(menuState && subMenu && menuShipment)}
+        anchorEl={subMenu?.anchor ?? null}
+        placement="left-start"
+        modifiers={[
+          { name: 'offset', options: { offset: [0, 6] } },
+          {
+            name: 'flip',
+            enabled: true,
+            options: { fallbackPlacements: ['right-start', 'left-end', 'top-start', 'bottom-start'] },
+          },
+          {
+            name: 'preventOverflow',
+            enabled: true,
+            options: { rootBoundary: 'viewport', altAxis: true, tether: false, padding: 16 },
+          },
+        ]}
+        sx={{ zIndex: (t) => t.zIndex.modal + 10 }}
+      >
+        {menuShipment && subMenu && (
+          <Paper
+            elevation={8}
+            sx={{
+              minWidth: 230,
+              maxHeight: 'calc(100vh - 32px)',
+              overflowY: 'auto',
+              borderRadius: 2,
+              border: 1,
+              borderColor: 'divider',
+            }}
+          >
+            <MenuList sx={{ py: 0.75 }}>
+              {subMenu.section === 'priority' &&
+                PRIORITIES.map((p: Priority) => (
+                  <MenuItem
+                    key={p}
+                    selected={menuShipment.priority === p}
+                    onClick={() => {
+                      dispatch(updatePriority({ id: menuShipment.trackingId, priority: p }));
+                      closeMenu();
+                    }}
+                    sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5 }}
+                  >
+                    <span>{p}</span>
+                    {menuShipment.priority === p && <CheckRoundedIcon fontSize="small" color="primary" />}
+                  </MenuItem>
+                ))}
+
+              {subMenu.section === 'status' && [
+                !menuShipment.assignedDriverId && (
+                  <Typography
+                    key="hint"
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{ display: 'block', px: 2, py: 0.5 }}
+                  >
+                    Assign a driver first to set delivery status
+                  </Typography>
+                ),
+                ...STATUSES.map((st: Status) => (
+                  <MenuItem
+                    key={st}
+                    selected={menuShipment.status === st}
+                    disabled={st !== 'Unassigned' && !menuShipment.assignedDriverId}
+                    onClick={() => {
+                      dispatch(updateStatus({ id: menuShipment.trackingId, status: st }));
+                      closeMenu();
+                    }}
+                    sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5 }}
+                  >
+                    <span>{st}</span>
+                    {menuShipment.status === st && <CheckRoundedIcon fontSize="small" color="primary" />}
+                  </MenuItem>
+                )),
+              ]}
+
+              {subMenu.section === 'driver' &&
+                drivers.map((d) => (
+                  <MenuItem
+                    key={d.uid}
+                    selected={menuShipment.assignedDriverId === d.uid}
+                    disabled={menuShipment.status === 'Delivered'}
+                    onClick={() => {
+                      dispatch(assignShipment({ id: menuShipment.trackingId, driverId: d.uid }));
+                      closeMenu();
+                    }}
+                    sx={{ display: 'flex', alignItems: 'center', gap: 1 }}
+                  >
+                    <Typography variant="body2" component="span" noWrap sx={{ mr: 0.5 }}>
+                      {d.displayName} ({d.email})
+                    </Typography>
+                    {menuShipment.assignedDriverId === d.uid && <CheckRoundedIcon fontSize="small" color="primary" />}
+                    <RemainingBadge count={remainingByDriver[d.uid] ?? 0} />
+                  </MenuItem>
+                ))}
+            </MenuList>
+          </Paper>
+        )}
+      </Popper>
 
       <ManifestDialog shipment={manifestShipment ?? null} onClose={() => setManifestId(null)} />
     </Paper>
