@@ -3,11 +3,15 @@ import {
   DragOverlay,
   KeyboardSensor,
   PointerSensor,
+  closestCenter,
   closestCorners,
+  pointerWithin,
   useDroppable,
   useSensor,
   useSensors,
+  type CollisionDetection,
   type DragEndEvent,
+  type DragOverEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
@@ -88,10 +92,10 @@ function CardBody({ shipment, dragging = false }: { shipment: Shipment; dragging
 }
 
 function SortableCard({ shipment }: { shipment: Shipment }) {
-  const disabled = shipment.status === 'Delivered';
+  const locked = shipment.status === 'Delivered';
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: shipment.trackingId,
-    disabled,
+    disabled: { draggable: locked },
   });
 
   return (
@@ -107,8 +111,19 @@ function SortableCard({ shipment }: { shipment: Shipment }) {
   );
 }
 
-function DropZone({ id, emptyLabel, children }: { id: string; emptyLabel: string; children: ReactNode }) {
+function DropZone({
+  id,
+  highlighted = false,
+  emptyLabel,
+  children,
+}: {
+  id: string;
+  highlighted?: boolean;
+  emptyLabel: string;
+  children: ReactNode;
+}) {
   const { isOver, setNodeRef } = useDroppable({ id });
+  const active = isOver || highlighted;
   return (
     <Box
       ref={setNodeRef}
@@ -119,8 +134,8 @@ function DropZone({ id, emptyLabel, children }: { id: string; emptyLabel: string
         p: 1.5,
         borderRadius: 2,
         border: '1.5px dashed',
-        borderColor: isOver ? 'primary.main' : 'divider',
-        bgcolor: isOver ? '#EFF4FF' : '#FAFBFD',
+        borderColor: active ? 'primary.main' : 'divider',
+        bgcolor: active ? '#EFF4FF' : '#FAFBFD',
         transition: 'background-color 120ms ease-out, border-color 120ms ease-out',
       }}
     >
@@ -145,6 +160,7 @@ export default function DispatchBoard() {
 
   const queue = useAppSelector((s) => selectDriverRoute(s, driverId));
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [overContainer, setOverContainer] = useState<'pool' | 'queue' | null>(null);
   const activeShipment = useAppSelector((s) => (activeId ? selectShipmentById(s, activeId) : undefined));
 
   const sensors = useSensors(
@@ -161,10 +177,37 @@ export default function DispatchBoard() {
     return null;
   };
 
+  const collisionDetection: CollisionDetection = (args) => {
+    const pointerHits = pointerWithin(args);
+    if (pointerHits.some((c) => c.id === QUEUE_ID || queueIds.includes(String(c.id)))) {
+      const queueCards = args.droppableContainers.filter((c) => queueIds.includes(String(c.id)));
+      return queueCards.length > 0 ? closestCenter({ ...args, droppableContainers: queueCards }) : pointerHits;
+    }
+    if (pointerHits.some((c) => c.id === POOL_ID || poolIds.includes(String(c.id)))) {
+      const poolCards = args.droppableContainers.filter((c) => poolIds.includes(String(c.id)));
+      return poolCards.length > 0 ? closestCenter({ ...args, droppableContainers: poolCards }) : pointerHits;
+    }
+    return closestCorners(args);
+  };
+
+  const getDropY = (e: DragEndEvent): number | null => {
+    const ev = e.activatorEvent;
+    if (ev && 'clientY' in ev && typeof ev.clientY === 'number') {
+      return ev.clientY + e.delta.y;
+    }
+    const rect = e.active.rect.current.translated;
+    return rect ? rect.top + rect.height / 2 : null;
+  };
+
   const onDragStart = (e: DragStartEvent) => setActiveId(String(e.active.id));
+
+  const onDragOver = (e: DragOverEvent) => {
+    setOverContainer(e.over ? containerOf(String(e.over.id)) : null);
+  };
 
   const onDragEnd = (e: DragEndEvent) => {
     setActiveId(null);
+    setOverContainer(null);
     const { active, over } = e;
     if (!over) return;
     const id = String(active.id);
@@ -174,8 +217,17 @@ export default function DispatchBoard() {
     if (!from || !to) return;
 
     if (from === 'pool' && to === 'queue' && driverId) {
-      const idx = overId === QUEUE_ID ? queueIds.length : queueIds.indexOf(overId);
-      dispatch(assignShipment({ id, driverId, index: idx < 0 ? queueIds.length : idx }));
+      let insertIndex = queueIds.length;
+      if (overId !== QUEUE_ID) {
+        const overIndex = queueIds.indexOf(overId);
+        if (overIndex >= 0) {
+          const dropY = getDropY(e);
+          const overMidY = over.rect.top + over.rect.height / 2;
+          const placeAfter = dropY !== null ? dropY > overMidY : true;
+          insertIndex = overIndex + (placeAfter ? 1 : 0);
+        }
+      }
+      dispatch(assignShipment({ id, driverId, index: insertIndex }));
     } else if (from === 'queue' && to === 'pool') {
       dispatch(unassignShipment(id));
     } else if (from === 'queue' && to === 'queue' && id !== overId) {
@@ -194,7 +246,17 @@ export default function DispatchBoard() {
         Split-Screen Drag-and-Drop Dispatch Board
       </Typography>
 
-      <DndContext sensors={sensors} collisionDetection={closestCorners} onDragStart={onDragStart} onDragEnd={onDragEnd}>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={collisionDetection}
+        onDragStart={onDragStart}
+        onDragOver={onDragOver}
+        onDragEnd={onDragEnd}
+        onDragCancel={() => {
+          setActiveId(null);
+          setOverContainer(null);
+        }}
+      >
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2.5 }}>
           {/* Unassigned pool */}
           <Stack spacing={1.25} sx={{ minWidth: 0 }}>
@@ -206,7 +268,11 @@ export default function DispatchBoard() {
             </Stack>
 
             <SortableContext items={poolIds} strategy={verticalListSortingStrategy}>
-              <DropZone id={POOL_ID} emptyLabel="All shipments are assigned. Drag a stop here to return it to the pool.">
+              <DropZone
+                id={POOL_ID}
+                highlighted={overContainer === 'pool'}
+                emptyLabel="All shipments are assigned. Drag a stop here to return it to the pool."
+              >
                 {pool.length ? (
                   <Stack spacing={1}>
                     {pool.map((s) => (
@@ -255,7 +321,11 @@ export default function DispatchBoard() {
             </Stack>
 
             <SortableContext items={queueIds} strategy={verticalListSortingStrategy}>
-              <DropZone id={QUEUE_ID} emptyLabel="Drag an unassigned shipment card here to assign it to this driver.">
+              <DropZone
+                id={QUEUE_ID}
+                highlighted={overContainer === 'queue'}
+                emptyLabel="Drag an unassigned shipment card here to assign it to this driver."
+              >
                 {queue.length ? (
                   <Stack spacing={1}>
                     {queue.map((s) => (
