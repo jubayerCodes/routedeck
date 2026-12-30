@@ -1,5 +1,6 @@
 import { createSelector } from '@reduxjs/toolkit';
 import type { RootState } from '../../app/store';
+import type { Shipment } from '../../types';
 import { shipmentsAdapter } from './shipmentsSlice';
 
 const base = shipmentsAdapter.getSelectors((s: RootState) => s.shipments);
@@ -50,17 +51,53 @@ export const selectCityOptions = createSelector(selectAllShipments, (all) =>
   [...new Set(all.map((s) => s.address.city))].sort((a, b) => a.localeCompare(b)),
 );
 
-export const selectFilteredShipments = createSelector(
-  [selectAllShipments, (s: RootState) => s.filters],
-  (all, f) => {
-    const q = f.search.trim().toLowerCase();
-    return all.filter((s) => {
-      if (f.status.length && !f.status.includes(s.status)) return false;
-      if (f.priority.length && !f.priority.includes(s.priority)) return false;
-      if (f.city.length && !f.city.includes(s.address.city)) return false;
+/** Matching primary keys (`trackingId[]`) for the active search & filters — stays memoized across page turns. */
+export const selectFilteredShipmentIds = createSelector(
+  [
+    (s: RootState) => s.shipments.ids,
+    (s: RootState) => s.shipments.entities,
+    (s: RootState) => s.filters.search,
+    (s: RootState) => s.filters.status,
+    (s: RootState) => s.filters.priority,
+    (s: RootState) => s.filters.city,
+  ],
+  (ids, entities, search, status, priority, city) => {
+    const q = search.trim().toLowerCase();
+    return ids.filter((id) => {
+      const s = entities[id];
+      if (!s) return false;
+      if (status.length && !status.includes(s.status)) return false;
+      if (priority.length && !priority.includes(s.priority)) return false;
+      if (city.length && !city.includes(s.address.city)) return false;
       if (!q) return true;
       const name = `${s.recipient.firstName} ${s.recipient.lastName}`.toLowerCase();
       return s.trackingId.toLowerCase().includes(q) || name.includes(q);
     });
+  },
+);
+
+/**
+ * Paginated query over the normalized Redux mock database (`LIMIT pageSize OFFSET page * pageSize`).
+ * Hydrates and returns ONLY the rows needed for the requested page plus `total`.
+ */
+export const selectPaginatedShipments = createSelector(
+  [
+    selectFilteredShipmentIds,
+    (s: RootState) => s.shipments.entities,
+    (s: RootState) => s.filters.page,
+    (s: RootState) => s.filters.pageSize,
+  ],
+  (matchingIds, entities, rawPage, pageSize) => {
+    const total = matchingIds.length;
+    const maxPage = Math.max(0, Math.ceil(total / pageSize) - 1);
+    const page = Math.min(rawPage, maxPage);
+    const start = page * pageSize;
+    const end = Math.min(start + pageSize, total);
+    const rows: Shipment[] = [];
+    for (let i = start; i < end; i++) {
+      const item = entities[matchingIds[i]];
+      if (item) rows.push(item);
+    }
+    return { rows, total, page, pageSize };
   },
 );

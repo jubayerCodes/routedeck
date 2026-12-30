@@ -39,14 +39,17 @@ import TruncatedText from '../../components/TruncatedText';
 import {
   clearFilters,
   setCityFilter,
+  setPage,
+  setPageSize,
   setPriorityFilter,
   setSearch,
   setStatusFilter,
 } from '../../features/filters/filtersSlice';
 import {
   selectCityOptions,
-  selectFilteredShipments,
+  selectPaginatedShipments,
   selectRemainingByDriver,
+  selectShipmentById,
 } from '../../features/shipments/selectors';
 import {
   assignShipment,
@@ -56,7 +59,7 @@ import {
 } from '../../features/shipments/shipmentsSlice';
 import { selectDriverMap, selectDrivers } from '../../features/users/usersSlice';
 import { monoFont } from '../../theme';
-import { PRIORITIES, STATUSES, type Priority, type Shipment, type Status } from '../../types';
+import { PRIORITIES, STATUSES, type Priority, type Status } from '../../types';
 import { formatUsd } from '../../utils/format';
 
 function MultiFilter<T extends string>({
@@ -125,18 +128,20 @@ function MultiFilter<T extends string>({
 
 export default function MasterTable() {
   const dispatch = useAppDispatch();
-  const rows = useAppSelector(selectFilteredShipments);
+  // Queries ONLY the current page's rows + total count from the normalized Redux mock DB
+  const { rows, total, page, pageSize } = useAppSelector(selectPaginatedShipments);
   const filters = useAppSelector((s) => s.filters);
   const cities = useAppSelector(selectCityOptions);
   const drivers = useAppSelector(selectDrivers);
   const driverMap = useAppSelector(selectDriverMap);
   const remainingByDriver = useAppSelector(selectRemainingByDriver);
 
-  const [rawPage, setPage] = useState(0);
-  const [rowsPerPage, setRowsPerPage] = useState(10);
-  const [manifestTarget, setManifestTarget] = useState<Shipment | null>(null);
-  const [menuState, setMenuState] = useState<{ anchor: HTMLElement; shipment: Shipment } | null>(null);
+  const [manifestId, setManifestId] = useState<string | null>(null);
+  const [menuState, setMenuState] = useState<{ anchor: HTMLElement; trackingId: string } | null>(null);
   const [expandedMenu, setExpandedMenu] = useState<'priority' | 'status' | 'driver' | null>(null);
+
+  const menuShipment = useAppSelector((s) => (menuState ? selectShipmentById(s, menuState.trackingId) : undefined));
+  const manifestShipment = useAppSelector((s) => (manifestId ? selectShipmentById(s, manifestId) : undefined));
 
   const closeMenu = () => {
     setMenuState(null);
@@ -145,16 +150,9 @@ export default function MasterTable() {
   const toggleSection = (section: 'priority' | 'status' | 'driver') =>
     setExpandedMenu((prev) => (prev === section ? null : section));
 
-  const maxPage = Math.max(0, Math.ceil(rows.length / rowsPerPage) - 1);
-  const page = Math.min(rawPage, maxPage);
-
   const hasFilters = Boolean(
     filters.search || filters.status.length || filters.priority.length || filters.city.length,
   );
-  const visible = rows.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
-  const menuShipment = menuState
-    ? (rows.find((r) => r.trackingId === menuState.shipment.trackingId) ?? menuState.shipment)
-    : null;
 
   return (
     <Paper variant="outlined" sx={{ borderRadius: 3, overflow: 'hidden' }}>
@@ -172,10 +170,7 @@ export default function MasterTable() {
           size="small"
           placeholder="Search tracking ID or recipient…"
           value={filters.search}
-          onChange={(e) => {
-            setPage(0);
-            dispatch(setSearch(e.target.value));
-          }}
+          onChange={(e) => dispatch(setSearch(e.target.value))}
           sx={{ minWidth: { sm: 260 } }}
           slotProps={{
             input: {
@@ -195,44 +190,28 @@ export default function MasterTable() {
             label="Status"
             options={STATUSES}
             value={filters.status}
-            onChange={(v) => {
-              setPage(0);
-              dispatch(setStatusFilter(v));
-            }}
+            onChange={(v) => dispatch(setStatusFilter(v))}
           />
           <MultiFilter
             label="Priority"
             options={PRIORITIES}
             value={filters.priority}
-            onChange={(v) => {
-              setPage(0);
-              dispatch(setPriorityFilter(v));
-            }}
+            onChange={(v) => dispatch(setPriorityFilter(v))}
           />
           <MultiFilter
             label="City"
             options={cities}
             value={filters.city}
-            onChange={(v) => {
-              setPage(0);
-              dispatch(setCityFilter(v));
-            }}
+            onChange={(v) => dispatch(setCityFilter(v))}
           />
 
           {hasFilters && (
-            <Button
-              size="small"
-              startIcon={<FilterAltOffRoundedIcon />}
-              onClick={() => {
-                setPage(0);
-                dispatch(clearFilters());
-              }}
-            >
+            <Button size="small" startIcon={<FilterAltOffRoundedIcon />} onClick={() => dispatch(clearFilters())}>
               Clear filters
             </Button>
           )}
           <Typography variant="caption" color="text.secondary" sx={{ pl: 0.5, whiteSpace: 'nowrap' }}>
-            {rows.length} result{rows.length === 1 ? '' : 's'}
+            {total} result{total === 1 ? '' : 's'}
           </Typography>
         </Stack>
       </Stack>
@@ -269,14 +248,14 @@ export default function MasterTable() {
           </TableHead>
 
           <TableBody>
-            {visible.length === 0 ? (
+            {rows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={11} align="center" sx={{ py: 6 }}>
                   <Typography color="text.secondary">No shipments match the current search and filters.</Typography>
                 </TableCell>
               </TableRow>
             ) : (
-              visible.map((s) => {
+              rows.map((s) => {
                 const recipient = `${s.recipient.firstName} ${s.recipient.lastName}${
                   s.recipient.company ? ` · ${s.recipient.company}` : ''
                 }`;
@@ -325,7 +304,7 @@ export default function MasterTable() {
                     <TableCell>
                       <TruncatedText
                         text={summary}
-                        onClick={() => setManifestTarget(s)}
+                        onClick={() => setManifestId(s.trackingId)}
                         sx={{ cursor: 'pointer', '&:hover': { color: 'primary.main', textDecoration: 'underline' } }}
                       />
                     </TableCell>
@@ -361,7 +340,7 @@ export default function MasterTable() {
                         aria-label={`Actions for ${s.trackingId}`}
                         onClick={(e) => {
                           setExpandedMenu(null);
-                          setMenuState({ anchor: e.currentTarget, shipment: s });
+                          setMenuState({ anchor: e.currentTarget, trackingId: s.trackingId });
                         }}
                       >
                         <MoreVertRoundedIcon fontSize="small" />
@@ -377,15 +356,12 @@ export default function MasterTable() {
 
       <TablePagination
         component="div"
-        count={rows.length}
+        count={total}
         page={page}
-        rowsPerPage={rowsPerPage}
+        rowsPerPage={pageSize}
         rowsPerPageOptions={[5, 10, 20]}
-        onPageChange={(_, p) => setPage(p)}
-        onRowsPerPageChange={(e) => {
-          setRowsPerPage(Number(e.target.value));
-          setPage(0);
-        }}
+        onPageChange={(_, p) => dispatch(setPage(p))}
+        onRowsPerPageChange={(e) => dispatch(setPageSize(Number(e.target.value)))}
       />
 
       {/* Row actions dropdown menu with expandable sub-options */}
@@ -399,7 +375,7 @@ export default function MasterTable() {
           <MenuItem
             key="manifest"
             onClick={() => {
-              setManifestTarget(menuShipment);
+              setManifestId(menuShipment.trackingId);
               closeMenu();
             }}
           >
@@ -530,14 +506,7 @@ export default function MasterTable() {
         ]}
       </Menu>
 
-      <ManifestDialog
-        shipment={
-          manifestTarget
-            ? (rows.find((r) => r.trackingId === manifestTarget.trackingId) ?? manifestTarget)
-            : null
-        }
-        onClose={() => setManifestTarget(null)}
-      />
+      <ManifestDialog shipment={manifestShipment ?? null} onClose={() => setManifestId(null)} />
     </Paper>
   );
 }
